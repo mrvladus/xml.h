@@ -413,7 +413,7 @@ static void xml__parse_tag_attributes(const char *xml, size_t *idx, XMLNode **cu
       break;
     }
     size_t attr_len = *idx - attr_start;
-    char* attr_key = malloc(attr_len + 1);
+    char *attr_key = malloc(attr_len + 1);
     strncpy(attr_key, xml + attr_start, attr_len);
     attr_key[attr_len] = '\0';
     xml__skip_whitespace(xml, idx);
@@ -431,7 +431,7 @@ static void xml__parse_tag_attributes(const char *xml, size_t *idx, XMLNode **cu
     }
     if (xml[*idx] == '\0') break;
     size_t value_len = *idx - value_start;
-    char* attr_value = malloc(value_len + 1);
+    char *attr_value = malloc(value_len + 1);
     strncpy(attr_value, xml + value_start, value_len);
     attr_value[value_len] = '\0';
     (*idx)++; // Skip closing quote
@@ -443,9 +443,28 @@ static void xml__parse_tag_attributes(const char *xml, size_t *idx, XMLNode **cu
 }
 
 static void xml__parse_tag_inner_text(const char *xml, size_t *idx, XMLNode **curr_node) {
-  size_t text_start = *idx;
-  while (xml[*idx] != '<' && xml[*idx] != '\0') (*idx)++;
-  if (*idx > text_start) (*curr_node)->text = xml__decode_entities(xml + text_start, *idx - text_start);
+  XMLString *text = xml_string_new();
+  while (xml[*idx] != '\0') {
+    if (xml[*idx] == '<') {
+      // Skip comments and processing instructions.
+      if (xml[*idx + 1] == '!' || xml[*idx + 1] == '?') {
+        (*idx)++;
+        if (!xml__skip_tags(xml, idx)) break;
+        continue;
+      }
+      // Child or closing tag.
+      break;
+    }
+    size_t text_start = *idx;
+    while (xml[*idx] != '\0' && xml[*idx] != '<') (*idx)++;
+    if (*idx > text_start) {
+      char *part = xml__strndup(xml + text_start, *idx - text_start);
+      xml_string_append(text, part);
+      XML_FREE(part);
+    }
+  }
+  if (text->len > 0) (*curr_node)->text = xml__decode_entities(text->str, text->len);
+  xml_string_free(text);
 }
 
 // Parse start tag.
